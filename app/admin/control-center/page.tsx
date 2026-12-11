@@ -15,7 +15,7 @@ import { useConfirm, useToast } from '@/components/ui/notifications';
 
 const REX_API = process.env.NEXT_PUBLIC_REX_BACKEND_URL || 'https://backend-production-ad25.up.railway.app';
 
-type Kind = 'bool' | 'int' | 'cents' | 'emails';
+type Kind = 'bool' | 'int' | 'cents' | 'emails' | 'url';
 type Setting = {
   key: string;
   group: string;
@@ -55,6 +55,7 @@ function show(kind: Kind, v: Setting['value']) {
     const list = String(v || '').split(',').filter(Boolean);
     return list.length ? `${list.length} login${list.length === 1 ? '' : 's'}` : 'Nobody';
   }
+  if (kind === 'url') return String(v || '') || 'none';
   return String(v);
 }
 
@@ -151,6 +152,8 @@ export default function ControlCenterPage() {
   const saveDraft = (s: Setting) => {
     const raw = (drafts[s.key] ?? '').trim();
     if (s.kind === 'emails') return void save(s, raw.split(/[\s,]+/).filter(Boolean));
+    // A web address (Shiloh 12/10: the Pro sign-up page); empty clears it. The server checks it.
+    if (s.kind === 'url') return void save(s, raw);
     const n = Number(raw.replace(/^\$/, ''));
     if (raw === '' || Number.isNaN(n)) return void toast.error(s.kind === 'cents' ? 'Enter an amount.' : 'Enter a number.');
     void save(s, s.kind === 'cents' ? Math.round(n * 100) : n);
@@ -234,6 +237,17 @@ export default function ControlCenterPage() {
                           placeholder="One email per line"
                           aria-label={s.label}
                           className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+                        />
+                      ) : s.kind === 'url' ? (
+                        <input
+                          type="url"
+                          inputMode="url"
+                          value={drafts[s.key] ?? ''}
+                          onChange={(e) => setDrafts((d) => ({ ...d, [s.key]: e.target.value }))}
+                          disabled={!canEdit}
+                          placeholder="https://"
+                          aria-label={s.label}
+                          className="h-9 w-full rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
                         />
                       ) : (
                         <div className="flex items-center gap-1 self-end">
