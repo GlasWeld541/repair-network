@@ -35,7 +35,7 @@ async function runMonthlyInvoice(request: Request) {
   const { periodStart, periodEnd } = previousMonthRange();
   const invoicedAt = new Date().toISOString();
 
-  // Last month's $0.35 invoice fees, one per account, written as pending so the step below
+  // Last month's invoice fees (Shiloh 12/10 rules, lib/invoice-fee.ts), one per account, written as pending so the step below
   // invoices them with every other fee. A failure here is reported, not fatal: the rest of the
   // run still invoices the other fees, and a re-run picks the month up (keyed per account+month).
   let invoiceFees: { accounts: number; invoices: number; cents: number } | { error: string };
