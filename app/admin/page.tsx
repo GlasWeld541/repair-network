@@ -98,7 +98,7 @@ export default function AdminDashboardPage() {
       href: '/admin/people',
     },
     {
-      title: 'Control centre',
+      title: 'Control center',
       description:
         'Platform switches without a deploy: Free vs Pro limits, free uses, shop team size, the licensed intake price and testing access.',
       href: '/admin/control-center',

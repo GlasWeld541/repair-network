@@ -170,7 +170,7 @@ export default function ControlCenterPage() {
         <Link href="/admin" className="text-sm text-brand-700">
           Back to Admin
         </Link>
-        <h1 className="mt-2 text-3xl font-semibold text-slate-900">Control centre</h1>
+        <h1 className="mt-2 text-3xl font-semibold text-slate-900">Control center</h1>
         <p className="mt-1 text-sm text-slate-500">
           Platform switches for Rex. A change applies within about 30 seconds, with no deploy. Use default puts a
           setting back to how it was deployed.
