@@ -63,7 +63,21 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(new URL('/login', req.url));
   }
 
-  if (user && path === '/login') {
+  // Two-step sign-in (Shiloh 12/10): a password-only session for an account with an
+  // authenticator stays on /login (the code step) until the code is entered.
+  let owesCode = false;
+  if (user) {
+    const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    owesCode = aal?.currentLevel === 'aal1' && aal?.nextLevel === 'aal2';
+  }
+  if (owesCode && !isPublicRoute && !isCron) {
+    if (path.startsWith('/api/')) {
+      return NextResponse.json({ error: 'two_step_required' }, { status: 401 });
+    }
+    return NextResponse.redirect(new URL('/login', req.url));
+  }
+
+  if (user && path === '/login' && !owesCode) {
     return NextResponse.redirect(new URL('/', req.url));
   }
 

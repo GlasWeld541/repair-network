@@ -1,17 +1,55 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 
 export default function LoginPage() {
-  const [mode, setMode] = useState<'login' | 'forgot'>('login');
+  const [mode, setMode] = useState<'login' | 'forgot' | 'code'>('login');
+  const [code, setCode] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
 
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  // Two-step sign-in (Shiloh 12/10): an account with an authenticator still owes the 6-digit code
+  // after the password. A session left at that step (the tab was closed) comes back to it.
+  async function owesCode(): Promise<boolean> {
+    const { data } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+    return data?.currentLevel === 'aal1' && data?.nextLevel === 'aal2';
+  }
+
+  useEffect(() => {
+    void (async () => {
+      if (await owesCode()) {
+        const { data } = await supabase.auth.getUser();
+        setEmail(data.user?.email ?? '');
+        setMode('code');
+      }
+    })();
+  }, []);
+
+  async function verifyCode() {
+    setError('');
+    setIsLoading(true);
+    const { data: factors } = await supabase.auth.mfa.listFactors();
+    const factor = factors?.totp?.[0];
+    if (!factor) {
+      setIsLoading(false);
+      setError('No authenticator is set up on this account.');
+      return;
+    }
+    const { error: vErr } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code: code.trim() });
+    if (vErr) {
+      setIsLoading(false);
+      setError('That code didn’t work. Enter the newest code from your authenticator app.');
+      return;
+    }
+    const { data } = await supabase.auth.getUser();
+    await afterSignIn((data.user?.email || email).trim().toLowerCase());
+  }
 
   async function login() {
     const cleanEmail = email.trim().toLowerCase();
@@ -32,6 +70,24 @@ export default function LoginPage() {
         return;
       }
 
+      if (await owesCode()) {
+        setIsLoading(false);
+        setMode('code');
+        return;
+      }
+      await afterSignIn(cleanEmail);
+    } catch (err) {
+      setIsLoading(false);
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Something went wrong during login. Please try again.',
+      );
+    }
+  }
+
+  async function afterSignIn(cleanEmail: string) {
+    try {
       const { data: roleData, error: roleError } = await supabase
         .from('user_roles')
         .select('role, approved, access_status, account_id')
@@ -143,6 +199,51 @@ export default function LoginPage() {
             </p>
           </div>
 
+          {mode === 'code' ? (
+            <div className="space-y-4">
+              <p className="text-center text-sm text-slate-600">
+                Two-step sign-in: enter the 6-digit code from your authenticator app.
+              </p>
+              <input
+                className="w-full rounded-xl border border-slate-300 bg-white p-3.5 text-center text-lg tracking-[0.4em] text-slate-900 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                autoFocus
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && code.length === 6) void verifyCode();
+                }}
+              />
+              <button
+                className="w-full rounded-xl bg-slate-950 py-3.5 text-sm font-semibold text-white shadow-lg shadow-slate-950/30 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                onClick={() => void verifyCode()}
+                disabled={isLoading || code.length !== 6}
+              >
+                {isLoading ? 'Verifying...' : 'Verify'}
+              </button>
+              {error ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-center text-sm font-medium text-rose-700">
+                  {error}
+                </div>
+              ) : null}
+              <div className="text-center text-sm">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await supabase.auth.signOut();
+                    setCode('');
+                    setError('');
+                    setMode('login');
+                  }}
+                  className="font-semibold text-brand-700 hover:underline"
+                >
+                  Use a different account
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="space-y-4">
             <input
               className="w-full rounded-xl border border-slate-300 bg-white p-3.5 text-sm text-slate-900 placeholder:text-slate-400 outline-none transition focus:border-brand-500 focus:ring-4 focus:ring-brand-100"
@@ -235,6 +336,7 @@ export default function LoginPage() {
               </div>
             </div>
           </div>
+          )}
         </div>
       </div>
     </div>
