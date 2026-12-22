@@ -64,11 +64,15 @@ export async function middleware(req: NextRequest) {
   }
 
   // Two-step sign-in (Shiloh 12/10): a password-only session for an account with an
-  // authenticator stays on /login (the code step) until the code is entered.
+  // authenticator stays on /login (the code step) until the code is entered. The factors come
+  // from getUser() above (read fresh from Supabase), not the session cookie's copy: a session
+  // that began before two-step was turned on carries no factors and would have slipped through
+  // until it refreshed (12/22).
   let owesCode = false;
   if (user) {
     const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-    owesCode = aal?.currentLevel === 'aal1' && aal?.nextLevel === 'aal2';
+    const hasFactor = (user.factors ?? []).some((f) => f.status === 'verified');
+    owesCode = aal?.currentLevel === 'aal1' && hasFactor;
   }
   if (owesCode && !isPublicRoute && !isCron) {
     if (path.startsWith('/api/')) {
